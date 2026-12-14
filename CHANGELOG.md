@@ -60,6 +60,12 @@ payload、`session/event` 与 `settings/document-updated` 的签名。本仓只�
 在构建里都是 external、由宿主解析，所以「用户看得见设置卡片」这一条
 本轮没有证据，不因另外两面绿就默认它没事。
 
+### English
+
+- **The kernel 0.3.0 line is now allowed** (issue #40). `engines.dsh` and the three `@deepseek-ai/dsh-*` peer ranges each gain `|| >=0.3.0-rc.1 <0.4.0-0`. The old tail clause `<0.2.3-0` blocked both the 0.2.3 and 0.3.0 lines, so this plugin would have been skipped outright on the day 0.3.0 became `latest`. The new tail carries its own `<0.4.0-0` upper bound, so the old clause cannot pretend to cover a newer generation.
+- **The dev line moves to 0.3.0-rc.1, and cordis and schemastery had to move with it.** Four `@deepseek-ai/dsh-*` packages go from `0.2.1-rc.2` to `0.3.0-rc.1`; `@deepseek-ai/cordis` goes to `~4.2.0` and `@deepseek-ai/schemastery` to `~3.20.0`. The last two are not incidental cleanup — they are the first error hit on the upgrade path. The whole 0.3.0 line peers those two to new versions (`dsh-settings@0.3.0-rc.1` declares `cordis ~4.2.0` and `schemastery ~3.20.0`); leaving the dev side at 4.0.5 / 3.18.5 puts two copies of schemastery in one TypeScript program, and merging the two `Schemastery` declarations makes `tsc` report TS2742 — `Config`'s inferred type cannot be named. The 0.2.2 line never hits it, because `dsh-settings@0.2.1-rc.2` peers `schemastery ~3.18.5`, the same version the dev side had.
+- **A declaration-surface guard was added** (`test/manifest.test.ts`): it pins "the last generation the dev side pins == the last generation `engines.dsh` declares", plus that the peers and `engines.dsh` are identical, that the three `dsh-*` packages share a generation, and that the dev side pins exact versions. The drift this guard exists to catch was exactly the first rule: before the change, the declared generations reached the 0.2.2 line and the peer range was right, while `devDependencies` still pinned `0.2.1-rc.2` — three generations behind, with nothing reconciling them. The harm is on the build surface: the client bundle that esbuild bakes into the artifact comes from `devDependencies`, so a new-generation kernel would run a bundle still wrapping old-generation packages, and the difference only shows up as "green locally, skewed online".
+
 ## [1.2.3] — 2026-11-20
 
 ### 修复
