@@ -1,0 +1,185 @@
+# CI 门禁（issue #37）
+#
+# 为什么这个文件存在：本仓此前**没有** CI（`git log --all -- .github .gitea` 零命中），
+# 于是「身份一致性守卫」这种最需要自动化的断言只能靠有人记得在本地跑。而那条守卫防的
+# 正是本仓最贵的一次事故——11-16 改名后 client 工厂注册旧 id、web boot 报
+# `duplicate factory registration`、client entry 不激活，**失败形态是全绿 + 日志正常 +
+# UI 里没卡片**。最需要自动化的地方，偏偏一道门禁都没有。
+#
+# 这个文件补的是三件事：
+#   1. 守卫不再短路（`test/unit.test.ts` 的 `existsSync` 改成前置断言）；
+#   2. 提交时 / PR 时 / rebase 时真有人跑 build → typecheck → test；
+#   3. `lib/` 入库之后，产物与源码不许脱钩（第 6 步）。
+#
+# ── 为什么是 `.github/` 而不是 `.gitea/` ─────────────────────────────────────
+# Gitea 同时读 `.github/workflows/` 与 `.gitea/workflows/`。本仓两个 remote 都要 CI
+# （Gitea 是评审入口，GitHub 是 catalog 关联的那一边），写一份 `.github/` 两边都覆盖；
+# 只写 `.gitea/` 的话 GitHub 侧读不到。实测 dsh-group-status 就是这么做的，
+# 它在本实例 Gitea 上的 run 记录路径就是 `ci.yml@refs/heads/main`。
+#
+# ── 双平台 + 零 marketplace action ───────────────────────────────────────────
+# Gitea 用的组织 runner 里，git 访问 github.com 是挂死的，于是 `uses: actions/checkout@v4`、
+# `pnpm/action-setup` 这类 marketplace 动作会被 act 去 clone 而**永久挂起**（容器起来了、
+# 零日志、Gitea 侧一直 queued）。所以检出与 pnpm 都自己来。`runs-on` / `container`
+# 用平台条件表达式分流：
+#   GitHub → 托管 runner + node:24 容器
+#   Gitea  → dsh-plugins 组织 runner（标签 `dsh-runner`，镜像自带 node 24）
+# 标签选 `dsh-runner` 是实测出来的，不是猜的：dsh-later 写 `ubuntu-latest` + container
+# 的 45 条 run 全 `cancelled`（runner_id 0、started_at 1970-01-01），而写 `dsh-runner`
+# 的 dsh-gitea-dispatch 与 dsh-group-status 都有 completed 记录。
+# 复查：/api/v1/orgs/dsh-plugins/actions/runners → 应看到 dsh-plugins-org / online。
+#
+# ── 不在 CI 里跑的：`npm run smoke:kernel` ───────────────────────────────────
+# 它要现装一棵 371 包的内核树（实测 841 MB）再冷启动，本地有缓存时约 1 分钟、
+# 冷跑数分钟。放进 push/PR 门禁会让每次提交都付这笔钱，而它验的是「换内核代次时
+# 还能不能挂起来」，不是每次提交都会变的东西。留给发版前手工跑。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # 同一分支/PR 的旧运行直接取消：CI 绿必须代表「最新那一版绿」，
+  # 否则一堆排队历史里分不清人看哪一条。
+  group: ci-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 门禁（构建 → 产物新鲜度 → 类型检查 → 测试）
+    runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || 'dsh-runner' }}
+    container: ${{ github.server_url == 'https://github.com' && 'node:24' || '' }}
+    # 兜住「某个测试文件挂死」这一类缺陷。本地实测 npm test 约 3s、
+    # 装依赖约 15s，20 分钟有充足余量；smoke:kernel 不在这里跑（见文件头）。
+    timeout-minutes: 20
+
+    steps:
+      - name: 0. 环境快照（只打印，不判定）
+        run: |
+          echo "—— 执行形态未验证过（宿主直跑还是容器里跑），这一步就是把它打印出来 ——"
+          echo "uname    : $(uname -a 2>&1 || echo 无)"
+          echo "node     : $(node -v 2>&1 || echo '无 node')"
+          echo "npm      : $(npm -v 2>&1 || echo '无 npm')"
+          echo "git      : $(git --version 2>&1 || echo '无 git')"
+          echo "ref      : ${GITHUB_REF:-未设置}  head_ref=${GITHUB_HEAD_REF:-无}"
+          echo "workspace: ${GITHUB_WORKSPACE:-未设置}  pwd=$(pwd)"
+
+      - name: 1. node 版本必须满足 package.json 的 engines
+        # engines 是 `^22.19 || >=24`。runner 上的 node 不归 workflow 管，所以显式判：
+        # 版本不对时报清楚「是 runner 的 node 不满足 engines」，而不是让全量测试用一堆
+        # 语法错误去暗示同一件事。
+        #
+        # ⚠️ 这条只判本仓自己的 engines.node，**不判** devDependencies 里内核包的
+        # `^24.22.3`：那条是内核的要求，npm 只给 EBADENGINE 警告。本机（24.22.0）
+        # 与 runner 镜像（24.18）都低于它而测试全过，所以它不是门禁项。
+        run: |
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            const ok = (maj === 22 && min >= 19) || maj >= 24;
+            const line = "package.json engines.node: ^22.19 || >=24";
+            if (!ok) {
+              console.error("✗ runner 的 node " + process.versions.node + " 不满足该范围。");
+              console.error("  这不是代码问题，是 runner 问题：换 node 版本或在 workflow 里显式准备 node。");
+              console.error("  " + line);
+              process.exit(1);
+            }
+            console.log("✓ node " + process.versions.node + "（" + line + "）");
+          '
+
+      - name: 2. 检出（手写 clone，不依赖 Marketplace）
+        shell: bash
+        env:
+          GH_SERVER: ${{ github.server_url }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref }}
+          GH_SHA: ${{ github.sha }}
+          GH_PR: ${{ github.event.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # 容器作业（GitHub 的 `container:`）里工作区属主可能与执行用户不同，
+          # git 会因「dubious ownership」拒绝操作。先声明安全目录。
+          git config --global --add safe.directory "$PWD" 2>/dev/null || true
+          git init -q .
+          git remote add origin "${GH_SERVER}/${GH_REPO}.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          fetch() { git -c "http.extraheader=Authorization: Basic $auth" fetch -q --depth=1 origin "$1"; }
+          # PR 事件里源分支在 refs/pull/<n>/head；push 事件里就是 github.ref。
+          if [ -n "${GH_PR:-}" ]; then
+            for r in "refs/pull/${GH_PR}/head" "refs/pull/${GH_PR}/merge"; do
+              fetch "$r" 2>/dev/null && break || true
+            done
+          fi
+          if ! git rev-parse -q --verify FETCH_HEAD >/dev/null 2>&1; then
+            fetch "$GH_REF" 2>/dev/null || fetch "$GH_SHA"
+          fi
+          git checkout -q FETCH_HEAD
+          git log -1 --format='  检出 %h %s'
+          # 第 6 步比的是「工作树 vs index」，检出后必须干净；不干净时 diff 出来的红
+          # 归属不了是代码问题还是检出/CRLF/gitattributes 问题。
+          test -z "$(git status --porcelain)" || { echo "✗ 检出后工作树不干净：$(git status --porcelain | head -5)"; exit 1; }
+
+      - name: 3. 安装 pnpm（不用 marketplace action）
+        # 容器里的 global 目录不可写（实测 npm i -g 报权限错），装到工作区内前缀再加 PATH。
+        # 版本取 12：与本地开发一致（本仓 pnpm-lock.yaml 是 lockfileVersion 9.0，
+        # pnpm 12.18 / 12.29 都能 `--frozen-lockfile` 读它，实测通过）。
+        run: |
+          set -eu
+          npm i -g pnpm@12 --prefix "$PWD/.toolchain" --silent
+          echo "$PWD/.toolchain/bin" >> "$GITHUB_PATH"
+          "$PWD/.toolchain/bin/pnpm" --version
+
+      - name: 4. 安装依赖
+        # 不加 --ignore-scripts：esbuild 靠安装脚本落地原生二进制（pnpm-workspace.yaml
+        # 的 allowBuilds 已声明它）。
+        run: pnpm install --frozen-lockfile
+
+      - name: 5. 构建
+        # **必须排在测试之前**：身份一致性守卫读的是这一步产出的 lib/client.js。
+        # 顺序反了的话，守卫读的是上一次提交里的旧产物——红了归属不到本次改动。
+        run: node build.mjs
+
+      - name: 6. 产物新鲜度（重跑 build 后 lib/ 必须无 diff）
+        # `lib/` 随源码入库（#42），于是「改了 src/ 却忘了重新构建」变成一种
+        # 能提交、能发版、能上线的静默状态。这一步把它变成红。
+        #
+        # 敢这么判是因为实测过确定性：`node build.mjs` 原地重跑、以及在另一个目录
+        # 里重跑，产物都逐字节相同（含 esbuild 的 client.js）。dsh-later 在那边
+        # 加了同一条门禁却随机红，原因是 esbuild 的分节注释随检出布局变；本仓不是。
+        # 真漂了的话，下面的 diff 摘要会直接指出是哪个文件。
+        run: |
+          set -eu
+          DIRTY="$(git status --porcelain -- lib)"
+          if [ -n "$DIRTY" ]; then
+            echo "✗ lib/ 与 src/ 脱钩：构建产物与入库的不一致。跑 \`npm run build\` 后重新提交。"
+            echo "$DIRTY" | head -20
+            echo "--- diff 摘要 ---"
+            git diff --stat -- lib | tail -20
+            exit 1
+          fi
+          echo "✓ lib/ 与 src/ 一致（$(git ls-files lib | wc -l | tr -d ' ') 个产物）"
+
+      - name: 7. 类型检查（client）
+        # `typecheck:client` 此前存在但没有任何门禁调用它（issue #37 第三条）。
+        # host 侧的 tsc 由第 5 步的 build 覆盖（build.mjs 里就是 tsc -p tsconfig.json），
+        # client 侧走的是另一个 tsconfig，build 的 esbuild **不做类型检查**，谁都代劳不了。
+        run: npm run typecheck:client
+
+      - name: 8. 测试
+        run: npm test
+
+      - name: 9. 失败时留下可定位的现场
+        if: failure()
+        run: |
+          echo "=== git status（第 6 步会重建 lib/，红的时候需要区分是产物陈旧还是别的问题）==="
+          git status --short || true
+          echo "=== lib diff 摘要 ==="
+          git diff --stat -- lib || true
+          echo "=== node / npm / pnpm ==="
+          node -v; npm -v; pnpm -v 2>&1 || echo '无 pnpm'
