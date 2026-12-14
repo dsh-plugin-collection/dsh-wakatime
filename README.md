@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | 端 | 说明 |
 |---|---|
-| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`；当前覆盖 `0.1.2` ~ `0.2.3` 各代（含预发布）。宿主启动时会校验，不匹配会禁用插件 |
+| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`；当前覆盖 `0.1.2` ~ `0.2.3` 与 `0.3.0` 各代（含预发布）。宿主启动时会校验，不匹配会禁用插件 |
 | **Node** | ≥ 22.19（含 24+） |
 | **平台** | Windows / macOS / Linux |
 | **WakaTime** | 官方 [wakatime.com](https://wakatime.com)，或任意 WakaTime 兼容自托管服务 |
@@ -257,7 +257,7 @@ src/
 </details>
 
 <details>
-<summary>四个版本敏感的接线点（0.2.2 仍成立）</summary>
+<summary>四个版本敏感的接线点（0.2.2 与 0.3.0 均成立）</summary>
 
 | 接线点 | 规则 |
 |---|---|

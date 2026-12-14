@@ -8,9 +8,15 @@
  * 卡片不再手写表单状态机，而是经官方 `SettingsFormModel` 暂存草稿、由
  * `SettingsForm` 渲染外框与保存按钮。数据源也统一为宿主 `configForms`：
  * `configForms.get(entryId)` 返回的 ConfigForm（getSnapshot/subscribe/mutate）
- * 与官方 `SettingsFormScope` 契约同形（dsh-client-ui-settings/lib/types/client/
- * config-form-types.d.ts），直接喂给 model，插件侧不再有裸线适配器
+ * 与官方 `SettingsFormScope` 契约同形，直接喂给 model，插件侧不再有裸线适配器
  * （旧 `remote.settings` 手写 remoteSettingsScope/回读校验整套删除）。
+ *
+ * 两侧契约的定义处（内核 0.3.0 把 primitives 的类型树整体挪进了 `lib/types/client/`：
+ * `.` 主入口与新增的 `./client` 子路径同指 `lib/types/client/index.d.ts`。本仓只经
+ * 主入口取符号，所以这次重组对本仓无感）：
+ *  - ConfigForm —— `dsh-client-ui-settings/lib/types/client/config-form-types.d.ts`；
+ *  - SettingsFormScope —— `dsh-client-ui-primitives` 的
+ *    `lib/types/client/settings-form/form-model.d.ts`。
  *
  * 槽位与 key：
  *  - `plugins.bundle.config`（插件详情页配置区）：key = **插件包名**
