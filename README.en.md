@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | Side | Notes |
 |---|---|
-| **DSH** | Supported range is `engines.dsh` in `package.json`; currently covers generations `0.1.2` – `0.2.3` (prereleases included). The host validates it at startup and disables the plugin on a mismatch |
+| **DSH** | Supported range is `engines.dsh` in `package.json`; currently covers generations `0.1.2` – `0.2.3` and `0.3.0` (prereleases included). The host validates it at startup and disables the plugin on a mismatch |
 | **Node** | >= 22.19 (including 24+) |
 | **Platform** | Windows / macOS / Linux |
 | **WakaTime** | [wakatime.com](https://wakatime.com), or any WakaTime-compatible self-hosted server |
@@ -254,7 +254,7 @@ Host 0.2.1 packages pin their dsh peers exactly to one version; copying that mak
 </details>
 
 <details>
-<summary>Four version-sensitive wiring points (still true on 0.2.2)</summary>
+<summary>Four version-sensitive wiring points (still true on 0.2.2 and 0.3.0)</summary>
 
 | Wiring point | Rule |
 |---|---|

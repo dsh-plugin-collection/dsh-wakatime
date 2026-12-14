@@ -2,6 +2,64 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。条目按*影响面*排序，不按提交顺序。
 
+## [1.3.0] — 2026-12-14
+
+### 变更
+
+- **内核 0.3.0 线放开**（issue #40）：`engines.dsh` 与三条 `@deepseek-ai/dsh-*`
+  peer 各追加 `|| >=0.3.0-rc.1 <0.4.0-0`。原尾条款 `<0.2.3-0` 同时挡住 0.2.3 与
+  0.3.0 两条线，0.3.0 转正为 latest 那天本插件会被硬 skip。新尾条款自带
+  `<0.4.0-0` 上界，不让旧条款冒充覆盖新一代。
+
+- **dev 线升到 0.3.0-rc.1，cordis 与 schemastery 必须同升**：四条
+  `@deepseek-ai/dsh-*` 从 `0.2.1-rc.2` 升到 `0.3.0-rc.1`；
+  `@deepseek-ai/cordis` 升到 `~4.2.0`、`@deepseek-ai/schemastery` 升到 `~3.20.0`。
+
+  后两个不是顺手清理，是升级路上第一个撞到的错。0.3.0 整条线把这两个包 peer
+  到了新版本（`dsh-settings@0.3.0-rc.1` 的 peer 写的是 `cordis ~4.2.0` 与
+  `schemastery ~3.20.0`），而 dev 侧留在 4.0.5 / 3.18.5 时，同一个 TypeScript
+  program 里会出现两份 schemastery，两份 `Schemastery` 声明合并之后 `tsc` 报
+  TS2742：`Config` 的推断类型无法命名。0.2.2 线撞不上它，因为
+  `dsh-settings@0.2.1-rc.2` peer 的是 `schemastery ~3.18.5`，与 dev 侧同版本。
+
+- **新增声明面守卫** `test/manifest.test.ts`：钉住「dev 钉的末代 ==
+  `engines.dsh` 声明的末代」，另加 peer 与 `engines.dsh` 逐字相同、三条
+  `dsh-*` 同代、dev 侧钉精确版本三条。
+
+  本次要防的漂移恰好就是第一条：改之前代次已声明到 0.2.2 线、peer 范围也覆盖它，
+  而 `devDependencies` 仍钉 `0.2.1-rc.2`，落后三代且没有任何机制对账。危害在
+  构建面：esbuild 打进产物的 client 包取自 devDependencies，线上跑新代内核、
+  产物里封着的却是旧代包，差异表现为「本地绿、线上偏」。
+
+### 验证
+
+`npm run smoke:kernel` 把本插件挂进一棵真的 `@deepseek-ai/dsh@0.3.0-rc.1`
+内核树冷启动，判三面：
+
+| 面 | 判据 | 结果 |
+|---|---|---|
+| gate | 用 0.3.0-rc.1 自己的 `evaluatePluginCompatibility` 判 `engines.dsh` 的每一代 | 7 代全 MET，含 0.1.2-rc.1 下界，证明放开上界没改坏旧代 |
+| mount | 插件 fiber 的 cordis 生命周期状态 | `ACTIVE` |
+| function | 走真实入口（`agent/status` → `session/event` → `agent/status` idle）把心跳打到本地 mock | 3 条心跳经 1 次 `heartbeats.bulk` 送达 |
+
+`npm test` 190 条全过（原 182 条 + 守卫 8 条），`tsc -p tsconfig.json` 与
+`tsc -p tsconfig.client.json` 均零错误。
+
+契约面逐条核过 0.3.0-rc.1 的类型声明，与 0.2.2-rc.5 逐字相同：
+`AgentStatus = 'idle' | 'running'`、`agent/status` 与 `agent/disposed` 的
+payload、`session/event` 与 `settings/document-updated` 的签名。本仓只经
+`dsh-client-ui-primitives` 主入口取符号，没有用新的 `./client` 子路径，
+所以 0.3.0 那次类型树重组（`lib/types/` → `lib/types/client/`）对本仓无感；
+`src/client/index.ts` 顶部注释里的路径引用已按新形态改写，并补上
+`SettingsFormScope` 那一侧的定义处。
+
+### 未判定
+
+**UI 面没测**：没有起真 GUI 实例看设置卡片。client 侧唯一的改动是注释
+（esbuild 不保留，产物逐字未变），`react` 与 `dsh-client-ui-primitives`
+在构建里都是 external、由宿主解析，所以「用户看得见设置卡片」这一条
+本轮没有证据，不因另外两面绿就默认它没事。
+
 ## [1.2.3] — 2026-11-20
 
 ### 修复
