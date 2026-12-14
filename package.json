@@ -37,7 +37,6 @@
     "test:unit": "vitest run test/unit.test.ts",
     "test:integration": "vitest run test/integration.test.ts",
     "typecheck:client": "tsc -p tsconfig.client.json",
-    "test:client": "vitest run test/unit.test.ts",
     "smoke:kernel": "node scripts/smoke-kernel.mjs",
     "prepublishOnly": "node build.mjs"
   },
@@ -69,6 +68,7 @@
     "@types/node": "^26.2.0",
     "@types/react": "^19.3.0",
     "@types/semver": "~7.7.1",
+    "@vitest/coverage-v8": "4.1.11",
     "esbuild": "^0.28.2",
     "semver": "~7.8.6",
     "typescript": "^5.9.3",

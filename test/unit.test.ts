@@ -827,6 +827,12 @@ describe('身份一致性（改名漂移守卫）', () => {
   // 11-16 改名只改了 host 与 manifest，client 工厂 id / 槽位 key / 条目 id /
   // settings 命名空间留在旧名 → web boot 报 duplicate factory registration、
   // client entry 不激活，且 WebUI 保存的行被宿主静默忽略。这组标识必须恒等于包名。
+  //
+  // 事故的失败形态是「全绿 + 日志正常 + UI 里没卡片」，所以它最需要自动化。
+  // 但 `lib/client.js` 缺席时旧写法是 `if (existsSync(bundle)) { … }` —— 整段断言
+  // 静默跳过，于是干净 checkout（CI、评审者、npm pack 之外的第三方）上这条守卫
+  // **永远不执行**。现在 `lib/` 随源码入库（#42），产物在，但前置断言仍然要留：
+  // `npm run clean` 之后、或谁再把 lib/ 加回 .gitignore 之后，它得**红**而不是闷掉。
   it('package.json name = host name = client PLUGIN_ID = client bundle 注册 id', async () => {
     const { readFileSync, existsSync } = await import('node:fs');
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -834,12 +840,13 @@ describe('身份一致性（改名漂移守卫）', () => {
     const { PLUGIN_ID } = await import('../src/client/plugin-id.js');
     expect(host.name).toBe(pkg.name);
     expect(PLUGIN_ID).toBe(pkg.name);
+
     const bundle = new URL('../lib/client.js', import.meta.url);
-    if (existsSync(bundle)) {
-      const m = readFileSync(bundle, 'utf8').match(/__ModuleLoader__\.load\(\{\s*id:\s*("[^"]+")/);
-      expect(m).not.toBeNull();
-      expect(JSON.parse(m![1])).toBe(pkg.name);
-    }
+    // 前置断言：缺产物就红，别静默跳过。构建在 .gitea/workflows/ci.yml 里排在这一步之前。
+    expect(existsSync(bundle), `lib/client.js 不存在（${bundle.pathname}），先跑 npm run build`).toBe(true);
+    const m = readFileSync(bundle, 'utf8').match(/__ModuleLoader__\.load\(\{\s*id:\s*("[^"]+")/);
+    expect(m).not.toBeNull();
+    expect(JSON.parse(m![1])).toBe(pkg.name);
   });
 });
 
