@@ -6,9 +6,9 @@
 
 [中文](./README.md) | **English**
 
-[![version](https://img.shields.io/badge/version-1.2.3-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
+[![version](https://img.shields.io/badge/version-1.3.1-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.3.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 </div>
 
@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | Side | Notes |
 |---|---|
-| **DSH** | Supported range is `engines.dsh` in `package.json`; currently covers generations `0.1.2` – `0.2.3` and `0.3.0` (prereleases included). The host validates it at startup and disables the plugin on a mismatch |
+| **DSH** | Supported range is `engines.dsh` in `package.json`, declared **per tuple rather than as a contiguous interval**: the seven lines `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0`, prereleases included; `0.1.3`, `0.1.4` and `0.1.6` are gaps. Latest verified generation is `0.3.0-rc.2`. The host validates it at startup and disables the plugin on a mismatch |
 | **Node** | >= 22.19 (including 24+) |
 | **Platform** | Windows / macOS / Linux |
 | **WakaTime** | [wakatime.com](https://wakatime.com), or any WakaTime-compatible self-hosted server |
