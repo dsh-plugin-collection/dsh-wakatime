@@ -48,6 +48,17 @@ const TYPE_ORDER = ['breaking', 'feat', 'fix', 'refactor', 'perf', 'a11y', 'docs
  * 类型 → 英文小节标题（对齐 @deepseek-ai/dsh 的英文半）。
  * DSH 用 Added / Improvements / Fixed 三档；插件按类型细分，英文也要有一致的对应。
  */
+/**
+ * Gitea 编号在 GitHub Release 里是**死链**：`#257` 在 gitea 是真实 issue，在 GitHub 上
+ * 404，因为镜像仓库根本没有那个编号的对象。GitHub 只会给「仓库里确实存在」的 `#NNN`
+ * 自动加链接，其余留成纯文本 —— 于是同一篇正文里一半编号可点、一半点不动。
+ *
+ * 处理原则（2026-12-15 定）：
+ * 1. CHANGELOG 里 Gitea 编号一律写 `Gitea #NNN`，不写裸 `#NNN`；
+ * 2. 出正文时，`Gitea #NNN` 换成指向对应 commit 的链接（commit 在 GitHub 上真实存在）；
+ * 3. 需要一张 `#NNN → sha` 的表，由仓库自己提供（`.github/gitea-numbers.json`），
+ *    引擎不猜、也不联网：猜错会指向无关的改动，比死链更糟。
+ */
 const CHANGELOG_HEADING_EN = {
   breaking: 'Breaking',
   feat: 'Added',
@@ -114,19 +125,20 @@ if (!ver) {
  * 保留首句 —— 否则会得到「**跨内核**」这种什么也没说的条目。
  */
 function shortLine(text) {
-  // releaseLine 的产出形如 `- **标题**：首句`（前缀 `- ` 已经在里面），先摘掉
+  // **输入是 `releaseLine` 的产出**，类型前缀 `**feat**` 已经在那边剥掉了，
+  // 到这里只剩 `- **标题句：解释首句**` 一段。所以 `[^*]+` 抓到的就是标题本身
+  // —— 之前它把整段当标题、再从 rest 取「首句」时 rest 为空，只要标题够长
+  // 就原样输出，看着像对的；标题里带中文逗号、而引擎又决定「太短要补解释」时，
+  // 才会把解释从中文逗号处截断（1.18.0 实测的那次）。
   const m = /^-\s+\*\*([^*]+)\*\*(.*)$/.exec(text);
   if (!m) return text;
 
-  const title = m[1].trim();
+  const title = (m[1] ?? '').trim();
   const rest = (m[2] ?? '').replace(/^[：:]\s*/, '').trim();
 
-  // 标题够长就单独成条；太短则保留解释的首句 —— 否则会得到「**跨内核**」
-  // 什么也没说的条目（判据 12 字，取自 later 各版条目标题的分布）。
-  //
-  // **判据按「有效字数」而不是 `length`**：`跟上内核 0.3.0 线` 字面 12 字符
-  // （含空格与数字）刚好过线，实际只有 5 个汉字 —— 正文里就只剩这一截，
-  // 读者看不出这版改了什么。汉字算 1，ASCII 字母/数字算 0.5，空白与全角标点不计。
+  // 标题够长就单独成条；太短则保留解释的首句（判据 12 字）。
+  // **判据按「有效字数」而不是 `length`**：汉字算 1，ASCII 字母/数字算 0.5，
+  // 空白与全角标点不计 —— `跟上内核 0.3.0 线` 字面 12 字符只有 5 个汉字。
   const weight = (t) =>
     [...t].reduce((n, ch) => {
       if (/\s/.test(ch)) return n;
@@ -135,11 +147,9 @@ function shortLine(text) {
       return n;
     }, 0);
 
-  // **超长的「标题」其实是整段正文**：英文半偶尔是一条 2391 字符的单行、
-  // 没有 `：` 分隔，`[^*]+` 会一路吃到行尾，整段被当成标题原样塞进 bullet
-  // （1.18.0 实测：中文被砍成 6 个字、英文塞进一整段）。超过 60 有效字就
-  // 按「整段即正文」处理，标题取到第一个分句为止。
-  const LONG = 60;
+  // 超过 200 有效字的「标题」其实是整段正文（英文半偶尔是一条两千多字符的
+  // 单行、没有全角冒号），截到第一个分句；正常标题远不到这个量级。
+  const LONG = 200;
   let out;
   if (weight(title) > LONG) {
     const stop = title.search(/[.;!?。；！？]/);
@@ -814,7 +824,10 @@ if (MODE === 'dsh') {
     // 中文 10 条 / 英文 6 条，英文半看着像「缩水版」）。只告警不阻断 —— 条目按
     // 类型分小节，合并写也是合理的，人不该被机器拦着。
     const cnCount = orderedTypes.reduce((n, t) => n + groups.get(t).length, 0);
-    const enCount = (english.match(/^-\s/gm) ?? []).length;
+    // 致谢行（`- **[@user](...)`）不是变更条目，不计入条数对等
+    const enCount = english
+      .split('\n')
+      .filter((l) => /^-\s/.test(l) && !/^-\s+\*\*\[@/.test(l)).length;
     if (cnCount && enCount && cnCount !== enCount) {
       console.error(
         `⚠ 中英条数不等：中文 ${cnCount} 条 / 英文 ${enCount} 条 —— ` +
