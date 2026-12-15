@@ -6,9 +6,9 @@
 
 **中文** | [English](./README.en.md)
 
-[![version](https://img.shields.io/badge/version-1.2.3-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
+[![version](https://img.shields.io/badge/version-1.3.1-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.3.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 </div>
 
@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | 端 | 说明 |
 |---|---|
-| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`；当前覆盖 `0.1.2` ~ `0.2.3` 与 `0.3.0` 各代（含预发布）。宿主启动时会校验，不匹配会禁用插件 |
+| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`，**按 tuple 逐段声明、不是连续区间**：覆盖 `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0` 七条线各代（含预发布），`0.1.3`、`0.1.4`、`0.1.6` 是空档。最新验过 `0.3.0-rc.2`。宿主启动时会校验，不匹配会禁用插件 |
 | **Node** | ≥ 22.19（含 24+） |
 | **平台** | Windows / macOS / Linux |
 | **WakaTime** | 官方 [wakatime.com](https://wakatime.com)，或任意 WakaTime 兼容自托管服务 |
