@@ -251,6 +251,17 @@ The host's `evaluatePluginCompatibility` reads only the plugin's `package.json`:
 Host 0.2.1 packages pin their dsh peers exactly to one version; copying that makes a plugin disappear on the next rc — on this machine `webhook-runtime` and `webhook-github` vanished that way.
 
 **Adding a peer entry is ongoing**: one entry only covers that generation's rc plus its stable release; the next generation needs another.
+
+**Line-switch checklist** (registered in [issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44)). This repo's range shape is a deliberate mix: the low segments are tightened per tuple (they block generations that were never run — `0.1.3`, `0.1.4`, `0.1.6`) while the top segment stays loose at `<0.4.0-0` so new rcs within the same tuple pass. So when the next **tuple** (0.4.0) lands, follow the whole list; a single new rc only needs steps 2 and 3:
+
+| # | Action | Why this one |
+|---|---|---|
+| 1 | Append `\|\| >=0.4.0-rc.X <0.5.0-0` to `engines.dsh` **and** to the three kernel-scoped peers **at the same time** | The kernel reads `engines.dsh`, the package manager reads peer — loosening one side is building the gate on the side nobody walks through (dsh-later #257's reasoning). A test in `test/manifest.test.ts` pins the two to be character-identical |
+| 2 | Pin the four `dsh-*` entries in `devDependencies` to that generation | The guard requires the pin to fall inside the last clause of `engines.dsh`. Note `dsh-settings` has **no** peer entry yet is still part of the pinned set (added in #45) |
+| 3 | `npm test` + both `tsc` projects + `npm run smoke:kernel -- --version <generation>` | The smoke judges three faces: gate / mount / function. The gate face runs **the tested generation's own** `evaluatePluginCompatibility` against **every** generation in `engines.dsh` — judging only the last one proves nothing about whether the lower bounds were broken |
+| 4 | CHANGELOG with matched halves, plus the version number | This repo's shape: 变更 / 验证 / 已知项, with `### English` matching the Chinese entry for entry |
+| 5 | If a new rc triggers CI within 24 hours of publication, record it in `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` | pnpm's supply-chain gate admits a package only after 24 hours. #45 hit this: all 23 rc.2 entries were rejected at the install step. pnpm writes that block into the workspace file itself — copy it as-is |
+| 6 | Release: tag main as it stands → `npm publish` → GitHub release whose body comes from `.github/extract-notes.mjs <version>` | The last two releases (v1.3.0 / v1.3.1) tagged merge commits and earlier ones tagged direct commits — **the tag target is not a rule, do not copy it blindly**; the script generates the body and checks that the two halves match |
 </details>
 
 <details>

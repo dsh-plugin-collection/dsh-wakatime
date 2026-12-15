@@ -254,6 +254,17 @@ src/
 宿主 0.2.1 的一方包把 dsh peers 精确 pin 到同一版本（如 `@{deepseek-ai/dsh-agent}: "0.2.1-rc.2"`），插件照抄会在下一个 rc 上被整片禁用——本机日志里 `webhook-runtime` / `webhook-github` 两条就是这样消失的。
 
 **补充 peer 枚举是持续动作**：补一项只吃得住的「该代 rc + 该代稳定版」，下一代仍需再补。
+
+**换线动作清单**（[issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44) 登记备查）。本仓的范围形状是「低段逐 tuple 收紧、顶段松到 `<0.4.0-0`」的混合形状——低段那几段拦的是真没跑过的 tuple（`0.1.3`、`0.1.4`、`0.1.6`），顶段放行同 tuple 内的新 rc。所以下一个 **tuple**（0.4.0）落地时照单走，而单个新 rc 只需要走第 2、3 步：
+
+| # | 动作 | 为什么是这条 |
+|---|---|---|
+| 1 | `engines.dsh` **与**三枚 kernel-scoped peer **同时**追加一段 `\|\| >=0.4.0-rc.X <0.5.0-0` | 内核读 `engines.dsh`、包管理器读 peer，单松一侧等于把门修在没人走的那侧（dsh-later #257 的理由）。`test/manifest.test.ts` 有一条钉住两者逐字相同 |
+| 2 | `devDependencies` 四枚 `dsh-*` 钉到该代 | 守卫钉「落在 `engines.dsh` 的末条款里」。注意 `dsh-settings` **没有** peer 条目，但它同样是钉版清单的一员（#45 补上的） |
+| 3 | `npm test` + 两个 `tsc` + `npm run smoke:kernel -- --version <代次>` | 冒烟判 gate / mount / function 三面；gate 用**被测那一代自己的** `evaluatePluginCompatibility` 把 `engines.dsh` 的每一代都判一遍，只判末代证明不了下界没被改坏 |
+| 4 | CHANGELOG 中英对等 + 版本号 | 本仓形态：变更 / 验证 / 已知项，`### English` 与中文逐条对等 |
+| 5 | 新 rc 若在落地 24 小时内触发 CI，登记 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` | pnpm 的供应链门禁按「发布满 24 小时」放行。#45 撞过：23 条 rc.2 条目全被挡在装依赖那一步。那段是 pnpm 自己写进 workspace 的，照抄即可 |
+| 6 | 发版：tag 打在发版时的 main 上 → `npm publish` → GitHub release，正文用 `.github/extract-notes.mjs <版本>` 生成 | 近两版（v1.3.0 / v1.3.1）的 tag 都落在合并提交上，更早的落在直接提交上——**tag 的目标不是规矩，别照抄**；正文由脚本生成，中英对等也由它校验 |
 </details>
 
 <details>
