@@ -2,6 +2,98 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。条目按*影响面*排序，不按提交顺序。
 
+## [1.3.1] — 2026-12-15
+
+### 变更
+
+- **dev 内核线跟上 0.3.0-rc.2**（issue #40 的第二腿）：四枚 `@deepseek-ai/dsh-*`
+  （`dsh-agent` / `dsh-client-ui-primitives` / `dsh-session` / `dsh-settings`）
+  从 `0.3.0-rc.1` 升到 `0.3.0-rc.2`。1.3.0 换线那天内核的 `latest` 还是 rc.1，
+  issue #40 自己就预言过「大概率还有 rc.2」；现在 rc.2 同时是 `latest` 与
+  `next`，而本仓的三面验证只在 rc.1 上跑过。
+
+  **`engines.dsh` 与三条 peer 一个字没动**，这是有意的：尾条款
+  `>=0.3.0-rc.1 <0.4.0-0` 的语义本就是「同 tuple 内向后放行」，rc.1 与 rc.2
+  都落在里面（issue #44 把这条范围登记为本仓的双松范本，结论正是无需改范围）。
+  声明面没动，所以插件的支持窗口没有移动。
+
+- **声明面守卫的主判据从「逐字等于末条款下界」改成「落在末条款里」**：
+  `test/manifest.test.ts` 在本次改动首跑就红了，而红的恰恰是这次动作本身。
+  旧判据是 `semver.satisfies(pin, '0.3.0-rc.1')` —— 第二参数是裸版本，等价于
+  「dev 钉版必须逐字等于尾条款的下界」；可登记新 rc 这件事，定义上就是让 dev
+  走在下界之后。改成对**整条尾条款**求 satisfies 之后两件事同时成立：1.3.0
+  之前那次真实漂移（钉 `0.2.1-rc.2`、尾条款 `>=0.2.2-alpha.2 <0.2.3-0`）仍判
+  `false`，抓得住；本次 rc.1 → rc.2 判 `true`。新增一条 fixture 测试把这两组
+  输入分别喂进同一个判据，钉住「放宽了判据、没放宽守卫」。
+
+- **守卫的覆盖面补全**：`dsh-settings` 同样是 `devDependencies` 里的一枚内核钉版，
+  却不在对账清单里——`KERNEL_PREFIXES` 只按「有 peer 条目」筛，而它没有 peer。
+  补进 `ALL_KERNEL_PACKAGES` 之后，「每条 dsh-\* 都钉在同一代」「钉版落在声明
+  范围内」「钉精确版本」三条都覆盖它。此前那条测试的名字写的是「每个 dsh-\*」，
+  实际只查了三条，名实不符。
+
+### 验证
+
+`npm run smoke:kernel -- --version 0.3.0-rc.2`，把本插件挂进一棵真的
+`@deepseek-ai/dsh@0.3.0-rc.2` 内核树冷启动，判三面：
+
+| 面 | 判据 | 结果 |
+|---|---|---|
+| gate | 用 rc.2 **自己的** `evaluatePluginCompatibility` 判 `engines.dsh` 的每一代 | 7 代全 MET，含 0.1.2-rc.1 下界 |
+| mount | 插件 fiber 的 cordis 生命周期状态 | `ACTIVE` |
+| function | 走真实入口（`agent/status` → `session/event` → `agent/status` idle）把心跳打到本地 mock | 3 条心跳经 1 次 `heartbeats.bulk` 送达 |
+
+`npm test` 191 条全过（190 条 + 守卫 fixture 1 条）；`tsc -p tsconfig.json` 与
+`tsc -p tsconfig.client.json` 均零错误。
+
+**产物除了版本号一个字没变**：`npm run build` 之后 `lib/` 的唯一差异是
+`lib/user-agent.js` 里注入的 `INJECTED_PLUGIN_VERSION`（1.3.0 → 1.3.1）。
+client 侧 `dsh-client-ui-primitives` 在 esbuild 里是 external、由宿主解析，
+host 侧只吃 `.d.ts`，所以 dev 线前移一代不产生任何形状差异——这同时反证了
+1.3.0 记下的那条「构建面漂移」风险（产物封着旧代包、线上跑新代内核）在当前
+构建形状下不会因换 rc 而触发。
+
+### 已知项
+
+冒烟报告里的三条 `SessionSeq must be a non-negative safe integer, got NaN`
+**不是 rc.2 的回归**：抛它的是内核其它 `session/event` 监听器，成因是冒烟脚本
+喂的合成事件没带 `seq`（`SessionSeq` 由 `dsh-session` 等包构造，本仓 `src/`
+零命中）。`scripts/smoke-kernel.mjs` 里已记为已知项。
+
+**UI 面仍未单独验**：本轮 `lib/` 除版本号外逐字未变，设置卡片的形态与 1.3.0
+发布时完全相同，所以 1.3.0 那条「UI 面没测」的未判定项原样结转，不因另外
+三面绿就默认它没事。
+
+### English
+
+- **The dev kernel line catches up to 0.3.0-rc.2** (second leg of issue #40): the four `@deepseek-ai/dsh-*` packages (`dsh-agent` / `dsh-client-ui-primitives` / `dsh-session` / `dsh-settings`) move from `0.3.0-rc.1` to `0.3.0-rc.2`. On the day 1.3.0 switched lines the kernel's `latest` was still rc.1, and issue #40 itself predicted "there will probably be an rc.2"; rc.2 is now both `latest` and `next`, while every one of this repo's three verification faces had only ever run on rc.1.
+
+  **`engines.dsh` and the three peer ranges are untouched, deliberately**: the tail clause `>=0.3.0-rc.1 <0.4.0-0` already means "move backwards within the same tuple", so both rc.1 and rc.2 fall inside it (issue #44 registers this range as the repo's double-loose model, concluding that no range change is needed). The declared surface did not move, so the plugin's support window did not either.
+
+- **The declaration guard's main predicate changes from "equals the tail clause's lower bound verbatim" to "falls inside the tail clause"**: `test/manifest.test.ts` went red on the first run of this change, and what it went red on was the change itself. The old predicate was `semver.satisfies(pin, '0.3.0-rc.1')` — the second argument is a bare version, so it meant "the dev pin must equal the tail clause's lower bound character for character", while registering a new rc *is by definition* letting dev move past that lower bound. Requiring satisfies against **the whole tail clause** makes both things true at once: the real drift from before 1.3.0 (pinning `0.2.1-rc.2` against a tail clause of `>=0.2.2-alpha.2 <0.2.3-0`) still evaluates to `false`, so it is still caught; this rc.1 → rc.2 move evaluates to `true`. A new fixture test feeds both inputs through the same predicate, pinning down "the predicate got looser, the guard did not".
+
+- **The guard's coverage is completed**: `dsh-settings` is likewise a kernel pin in `devDependencies`, yet it was absent from the reconciliation list — `KERNEL_PREFIXES` filters by "has a peer entry", and this package has none. Adding it to `ALL_KERNEL_PACKAGES` makes three tests cover it: "every dsh-\* pins the same generation", "the pin falls inside the declared range", and "the pin is an exact version". Before this, that first test was named "every dsh-\*" while actually checking only three.
+
+### Verification
+
+`npm run smoke:kernel -- --version 0.3.0-rc.2` mounts the plugin into a real `@deepseek-ai/dsh@0.3.0-rc.2` kernel tree, cold-starts it, and judges three faces:
+
+| Face | Criterion | Result |
+|---|---|---|
+| gate | rc.2's **own** `evaluatePluginCompatibility`, run against **every** generation in `engines.dsh` | all 7 MET, including the 0.1.2-rc.1 lower bound |
+| mount | the plugin fiber's cordis lifecycle state | `ACTIVE` |
+| function | drive the real entry point (`agent/status` → `session/event` → `agent/status` idle) and land heartbeats on a local mock | 3 heartbeats delivered in 1 `heartbeats.bulk` |
+
+`npm test`: 191 passing (190 plus the new guard fixture). `tsc -p tsconfig.json` and `tsc -p tsconfig.client.json`: zero errors.
+
+**The artifact is byte-identical apart from the version**: after `npm run build`, the only difference in `lib/` is the injected `INJECTED_PLUGIN_VERSION` in `lib/user-agent.js` (1.3.0 → 1.3.1). On the client side `dsh-client-ui-primitives` is external to esbuild and resolved by the host, and on the host side only `.d.ts` files are consumed, so moving the dev line one rc forward produces no shape difference at all — which also counter-proves that the "build-surface drift" risk recorded in 1.3.0 (the artifact wrapping an old-generation package while a new-generation kernel runs online) cannot be triggered by an rc change under the current build shape.
+
+### Known items
+
+The three `SessionSeq must be a non-negative safe integer, got NaN` lines in the smoke report are **not an rc.2 regression**: what throws them is another kernel `session/event` listener, because the synthetic events the smoke script emits carry no `seq` (`SessionSeq` is constructed by `dsh-session` and friends; zero hits in this repo's `src/`). `scripts/smoke-kernel.mjs` already records this as a known item.
+
+**The UI face is still not verified separately**: `lib/` is byte-identical to the 1.3.0 artifact apart from the version, so the settings card is exactly the shape it had when 1.3.0 shipped. 1.3.0's "UI face untested" undetermined item therefore carries over unchanged, and three green faces are not taken as evidence that it is fine.
+
 ## [1.3.0] — 2026-12-14
 
 ### 变更

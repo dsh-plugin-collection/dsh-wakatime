@@ -13,7 +13,8 @@
  *
  * 实测漂过一次：代次已登记到 0.2.2 线、peer 范围也覆盖它，而 `devDependencies`
  * 仍钉在 0.2.1-rc.2（落后三代）。所以下面第 1 条是这套守卫的主判据：
- * **dev 钉的必须是声明末代**，而不只是「被某个范围覆盖」。
+ * **dev 钉的必须落在声明的末条款里**，而不只是「被 `engines.dsh` 里某条旧条款覆盖」。
+ * 「落在末条款里」与「等于末条款下界」不是一回事，差在哪见第 1 条的注释。
  *
  * 判据全部取自 `package.json` 本身，代次清单从 `engines.dsh` 解析，
  * 不在别处再抄一份——两份列表一定漂。
@@ -37,6 +38,17 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
 const SCOPE = '@deepseek-ai/';
 /** 参与对账的内核包：peer 与 dev 两侧都按这个前缀筛。 */
 const KERNEL_PREFIXES = [`${SCOPE}dsh-agent`, `${SCOPE}dsh-client-ui-primitives`, `${SCOPE}dsh-session`];
+/**
+ * 只在 dev 侧钉版、没有 peer 条目的内核包。
+ *
+ * 为什么单独一组：本仓不向 `dsh-settings` 要类型（它只被 smoke 与 client 的
+ * 宿主侧用到），所以没有 peer；但它同样是 `devDependencies` 里的一枚内核钉版，
+ * 会随代次一起走。漏掉它的后果就是「三条对上了、第四条漂了」——而第 3 条那句
+ * 「每个 dsh-\* 都钉在同一代」本来就该覆盖它，此前只覆盖了三条。
+ */
+const DEV_ONLY_KERNEL_PACKAGES = [`${SCOPE}dsh-settings`];
+/** 全部参与代次对账的内核包：有 peer 的三枚 + 只在 dev 侧的一枚。 */
+const ALL_KERNEL_PACKAGES = [...KERNEL_PREFIXES, ...DEV_ONLY_KERNEL_PACKAGES];
 
 /** `engines.dsh` 的每一代下界，按声明顺序。 */
 function declaredLowerBounds(range: string): string[] {
@@ -46,50 +58,90 @@ function declaredLowerBounds(range: string): string[] {
     .filter((v): v is string => Boolean(v));
 }
 
+/** `engines.dsh` 的每一条 clause（原样，含上下界），按声明顺序。 */
+function declaredClauses(range: string): string[] {
+  return range
+    .split('||')
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+}
+
 const bounds = declaredLowerBounds(pkg.engines.dsh);
 const lastBound = bounds.at(-1);
+const lastClause = declaredClauses(pkg.engines.dsh).at(-1);
 
 describe('package.json 的内核代次声明', () => {
   it('engines.dsh 能解析出至少一代', () => {
     expect(bounds.length).toBeGreaterThan(0);
     expect(lastBound).toBeTruthy();
+    expect(lastClause).toBeTruthy();
   });
 
-  it('devDependencies 钉的末代 == engines.dsh 声明的末代', () => {
-    // 主判据。只验「被某个范围覆盖」抓不到本次要防的漂移：
-    // 旧范围的下界是 0.1.2-rc.1，钉 0.2.1-rc.2 同样满足它。
-    for (const name of KERNEL_PREFIXES) {
+  it('devDependencies 的钉版落在 engines.dsh 的末条款里', () => {
+    // 主判据。只验「被 `engines.dsh` 覆盖」抓不到本次要防的漂移：整条范围里
+    // 每一条旧条款都可能罩住一个落后三代的钉版。
+    //
+    // **为什么判据是「落在末条款里」而不是「等于末条款下界」**：后者在登记新 rc
+    // 时会当场报错，而那正是本仓最常做的一件事。1.3.0 把尾条款写成
+    // `>=0.3.0-rc.1 <0.4.0-0` 并在 rc.1 上验过三面；内核出 rc.2 之后 dev 线要
+    // 跟着走，`0.3.0-rc.2` 却「不等于」`0.3.0-rc.1`。尾条款的语义本就是
+    // **同 tuple 内向后放行**（issue #44 把这条范围登记为本仓的双松范本），
+    // 所以 dev 走在下界之后是登记动作，不是漂移。
+    //
+    // 原来那次漂移仍然抓得住，见下面两条 fixture。
+    for (const name of ALL_KERNEL_PACKAGES) {
       const pin = pkg.devDependencies[name];
       expect(pin, `${name} 不在 devDependencies 里`).toBeTruthy();
       expect(semver.validRange(pin)).toBeTruthy();
       expect(
-        semver.satisfies(pin, lastBound as string, { includePrerelease: true }),
-        `${name} 钉在 ${pin}，而 engines.dsh 的末代下界是 ${lastBound}`,
+        semver.satisfies(pin, lastClause as string, { includePrerelease: true }),
+        `${name} 钉在 ${pin}，不落在 engines.dsh 的末条款 ${lastClause} 里`,
       ).toBe(true);
     }
   });
 
+  it('守卫没有因为放宽判据而变松（fixture 复算）', () => {
+    // 判据从「等于下界」改成「落在末条款里」是一次放宽，必须证明它没把要防的
+    // 漂移一起放掉：把 1.3.0 之前的真实声明与钉版喂进同一个判据。
+    const driftedRange = '>=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0';
+    const driftedPin = '0.2.1-rc.2';
+    // ① 漂移钉版不落在末条款里 → 新判据抓得住。
+    expect(
+      semver.satisfies(driftedPin, declaredClauses(driftedRange).at(-1) as string, { includePrerelease: true }),
+      '漂移钉版竟然落在末条款里，判据白改了',
+    ).toBe(false);
+    // ② 同一钉版却被整条范围罩住 —— 这正是旧写法「被某个范围覆盖」抓不到它的原因。
+    expect(semver.satisfies(driftedPin, driftedRange, { includePrerelease: true })).toBe(true);
+    // ③ 反向对照：本次 rc.1 → rc.2 的动作在同一个判据下应当是 pass，
+    //    且 rc.1 用户不因 dev 线前移而被挡在门外。
+    const tail = '>=0.3.0-rc.1 <0.4.0-0';
+    expect(semver.satisfies('0.3.0-rc.2', tail, { includePrerelease: true })).toBe(true);
+    expect(semver.satisfies('0.3.0-rc.1', tail, { includePrerelease: true })).toBe(true);
+  });
+
   it('每个 @deepseek-ai/dsh-* 都钉在同一代（一条内核线）', () => {
-    const pins = KERNEL_PREFIXES.map((name) => pkg.devDependencies[name]);
+    const pins = ALL_KERNEL_PACKAGES.map((name) => pkg.devDependencies[name]);
     expect(new Set(pins).size, `dsh-* devDependencies 出现多代：${pins.join(', ')}`).toBe(1);
   });
 
   it('dsh-* 的 devDependencies 钉具体版本，不写范围', () => {
     // 范围写在 peer 上，具体版本钉在 dev 上；dev 侧写成范围会让
     // 「本仓单测跑在哪一代」重新变成一个区间。
-    for (const name of KERNEL_PREFIXES) {
+    for (const name of ALL_KERNEL_PACKAGES) {
       const pin = pkg.devDependencies[name];
       expect(semver.valid(pin), `${name} = ${pin} 不是精确版本`).toBe(pin);
     }
   });
 
   it('每个 dsh-* 的 devDependencies 钉版都被自己的声明范围覆盖', () => {
-    for (const name of KERNEL_PREFIXES) {
+    for (const name of ALL_KERNEL_PACKAGES) {
       const pin = pkg.devDependencies[name];
       expect(
         semver.satisfies(pin, pkg.engines.dsh, { includePrerelease: true }),
         `${name} = ${pin} 不落在 engines.dsh 内`,
       ).toBe(true);
+      // peer 只对有 peer 条目的三枚成立；`dsh-settings` 只在 dev 侧。
+      if (!KERNEL_PREFIXES.includes(name)) continue;
       const peer = pkg.peerDependencies[name];
       expect(peer, `${name} 没有 peerDependencies 条目`).toBeTruthy();
       expect(
