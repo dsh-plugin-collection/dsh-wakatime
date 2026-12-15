@@ -121,10 +121,31 @@ function shortLine(text) {
   const title = m[1].trim();
   const rest = (m[2] ?? '').replace(/^[：:]\s*/, '').trim();
 
-  // 标题够长就单独成条；太短则保留解释的首句 —— 否则会得到「**跨内核**」这种
-  // 什么也没说的条目（判据 12 字，取自 later 各版条目标题的分布）
+  // 标题够长就单独成条；太短则保留解释的首句 —— 否则会得到「**跨内核**」
+  // 什么也没说的条目（判据 12 字，取自 later 各版条目标题的分布）。
+  //
+  // **判据按「有效字数」而不是 `length`**：`跟上内核 0.3.0 线` 字面 12 字符
+  // （含空格与数字）刚好过线，实际只有 5 个汉字 —— 正文里就只剩这一截，
+  // 读者看不出这版改了什么。汉字算 1，ASCII 字母/数字算 0.5，空白与全角标点不计。
+  const weight = (t) =>
+    [...t].reduce((n, ch) => {
+      if (/\s/.test(ch)) return n;
+      if (/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(ch)) return n + 1;
+      if (/[0-9A-Za-z]/.test(ch)) return n + 0.5;
+      return n;
+    }, 0);
+
+  // **超长的「标题」其实是整段正文**：英文半偶尔是一条 2391 字符的单行、
+  // 没有 `：` 分隔，`[^*]+` 会一路吃到行尾，整段被当成标题原样塞进 bullet
+  // （1.18.0 实测：中文被砍成 6 个字、英文塞进一整段）。超过 60 有效字就
+  // 按「整段即正文」处理，标题取到第一个分句为止。
+  const LONG = 60;
   let out;
-  if (!rest || title.length >= 12) {
+  if (weight(title) > LONG) {
+    const stop = title.search(/[.;!?。；！？]/);
+    const first = (stop > 0 ? title.slice(0, stop) : title).trim();
+    out = `**${first}**`;
+  } else if (!rest || weight(title) >= 12) {
     out = `**${title}**`;
   } else {
     const cut = rest.search(/[，；。]/);
