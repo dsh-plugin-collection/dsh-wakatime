@@ -834,6 +834,20 @@ if (MODE === 'dsh') {
           `两边应当说的是同一批事，检查英文半有没有漏条。`,
       );
     }
+    // 密度对等：中文半被 shortLine 压成只剩标题，英文半是原样搬运 ——
+    // 英文半要是写成整段论证，正文里就是「中文 5 行短条 + 英文一堵墙」
+    // （group-status 0.6.0 实测：首条 702 字符）。比值超 4 倍即提示。
+    // 用渲染后的中文半（shortLine 已压过）算，才和英文半的「原样」可比
+    const cnChars = orderedTypes.reduce(
+      (n, t) => n + groups.get(t).reduce((m, l) => m + shortLine(l).length, 0), 0,
+    );
+    const enChars = (english.match(/^-\s.*$/gm) ?? []).reduce((n, l) => n + l.length, 0);
+    if (cnChars > 0 && enChars > cnChars * 4 && enChars > 400) {
+      console.error(
+        `⚠ 中英密度失衡：中文 ${cnChars} 字符 / 英文 ${enChars} 字符（>4x）—— ` +
+          `中文半会被压成只剩标题，英文半原样搬；英文每条请写「一句标题 + 至多一个短说明」。`,
+      );
+    }
     block.push(`<h3 id="${enId}">English</h3>`, '', english, '');
   }
 
