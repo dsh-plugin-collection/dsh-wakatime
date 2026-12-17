@@ -835,16 +835,20 @@ if (MODE === 'dsh') {
       );
     }
     // 密度对等：中文半被 shortLine 压成只剩标题，英文半是原样搬运 ——
-    // 英文半要是写成整段论证，正文里就是「中文 5 行短条 + 英文一堵墙」
-    // （group-status 0.6.0 实测：首条 702 字符）。比值超 4 倍即提示。
-    // 用渲染后的中文半（shortLine 已压过）算，才和英文半的「原样」可比
-    const cnChars = orderedTypes.reduce(
-      (n, t) => n + groups.get(t).reduce((m, l) => m + shortLine(l).length, 0), 0,
-    );
-    const enChars = (english.match(/^-\s.*$/gm) ?? []).reduce((n, l) => n + l.length, 0);
-    if (cnChars > 0 && enChars > cnChars * 4 && enChars > 400) {
+    // 英文半要是写成整段论证，正文里就是「中文短条 + 英文一堵墙」
+    // （group-status 0.6.0 实测首条 702 字符、later 1.20.0 实测单条 1410 字符）。
+    //
+    // **按「单条最大长度」判，不按总量比值**：中文半本来就没有解释文字（只剩
+    // 标题），比值被中文标题长度主导 —— later 1.20.0 的 6 条中文标题共 282 字
+    // 符、英文 6 条各一句话共 1398 字符，比值 5x 却完全是正常形状。单条 >350
+    // 字符才进「段落」 territory（一句话加一个短说明约 250~300）。
+    const enBullets = english
+      .split('\n')
+      .filter((l) => /^-\s/.test(l) && !/^-\s+\*\*\[@/.test(l));
+    const longest = enBullets.reduce((m, l) => Math.max(m, l.length), 0);
+    if (longest > 350) {
       console.error(
-        `⚠ 中英密度失衡：中文 ${cnChars} 字符 / 英文 ${enChars} 字符（>4x）—— ` +
+        `⚠ 中英密度失衡：英文单条最长 ${longest} 字符（>350，进了段落区）—— ` +
           `中文半会被压成只剩标题，英文半原样搬；英文每条请写「一句标题 + 至多一个短说明」。`,
       );
     }
