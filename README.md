@@ -6,9 +6,9 @@
 
 **中文** | [English](./README.en.md)
 
-[![version](https://img.shields.io/badge/version-1.3.1-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
+[![version](https://img.shields.io/badge/version-1.4.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.3.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.4.0--alpha.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 </div>
 
@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | 端 | 说明 |
 |---|---|
-| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`，**按 tuple 逐段声明、不是连续区间**：覆盖 `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0` 七条线各代（含预发布），`0.1.3`、`0.1.4`、`0.1.6` 是空档。最新验过 `0.3.0-rc.2`。宿主启动时会校验，不匹配会禁用插件 |
+| **DSH** | 支持范围见 `package.json` 的 `engines.dsh`，**按 tuple 逐段声明、不是连续区间**：覆盖 `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0` / `0.4.0` 八条线各代（含预发布），`0.1.3`、`0.1.4`、`0.1.6` 是空档。最新验过 `0.4.0-alpha.1`。宿主启动时会校验，不匹配会禁用插件 |
 | **Node** | ≥ 22.19（含 24+） |
 | **平台** | Windows / macOS / Linux |
 | **WakaTime** | 官方 [wakatime.com](https://wakatime.com)，或任意 WakaTime 兼容自托管服务 |
@@ -255,11 +255,11 @@ src/
 
 **补充 peer 枚举是持续动作**：补一项只吃得住的「该代 rc + 该代稳定版」，下一代仍需再补。
 
-**换线动作清单**（[issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44) 登记备查）。本仓的范围形状是「低段逐 tuple 收紧、顶段松到 `<0.4.0-0`」的混合形状——低段那几段拦的是真没跑过的 tuple（`0.1.3`、`0.1.4`、`0.1.6`），顶段放行同 tuple 内的新 rc。所以下一个 **tuple**（0.4.0）落地时照单走，而单个新 rc 只需要走第 2、3 步：
+**换线动作清单**（[issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44) 登记备查）。本仓的范围形状是「低段逐 tuple 收紧、顶段松到 `<0.5.0-0`」的混合形状——低段那几段拦的是真没跑过的 tuple（`0.1.3`、`0.1.4`、`0.1.6`），顶段放行同 tuple 内的新 rc。所以下一个 **tuple**（0.5.0）落地时照单走，而单个新 rc 只需要走第 2、3 步：
 
 | # | 动作 | 为什么是这条 |
 |---|---|---|
-| 1 | `engines.dsh` **与**三枚 kernel-scoped peer **同时**追加一段 `\|\| >=0.4.0-rc.X <0.5.0-0` | 内核读 `engines.dsh`、包管理器读 peer，单松一侧等于把门修在没人走的那侧（dsh-later #257 的理由）。`test/manifest.test.ts` 有一条钉住两者逐字相同 |
+| 1 | `engines.dsh` **与**三枚 kernel-scoped peer **同时**追加一段 `\|\| >=0.5.0-rc.X <0.6.0-0` | 内核读 `engines.dsh`、包管理器读 peer，单松一侧等于把门修在没人走的那侧（dsh-later #257 的理由）。`test/manifest.test.ts` 有一条钉住两者逐字相同 |
 | 2 | `devDependencies` 四枚 `dsh-*` 钉到该代 | 守卫钉「落在 `engines.dsh` 的末条款里」。注意 `dsh-settings` **没有** peer 条目，但它同样是钉版清单的一员（#45 补上的） |
 | 3 | `npm test` + 两个 `tsc` + `npm run smoke:kernel -- --version <代次>` | 冒烟判 gate / mount / function 三面；gate 用**被测那一代自己的** `evaluatePluginCompatibility` 把 `engines.dsh` 的每一代都判一遍，只判末代证明不了下界没被改坏 |
 | 4 | CHANGELOG 中英对等 + 版本号 | 本仓形态：变更 / 验证 / 已知项，`### English` 与中文逐条对等 |

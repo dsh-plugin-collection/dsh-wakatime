@@ -6,9 +6,9 @@
 
 [中文](./README.md) | **English**
 
-[![version](https://img.shields.io/badge/version-1.3.1-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
+[![version](https://img.shields.io/badge/version-1.4.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-wakatime)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.3.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.4.0--alpha.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 </div>
 
@@ -135,7 +135,7 @@ wc -l ~/.dsh/wakatime/heartbeat-cache.jsonl
 
 | Side | Notes |
 |---|---|
-| **DSH** | Supported range is `engines.dsh` in `package.json`, declared **per tuple rather than as a contiguous interval**: the seven lines `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0`, prereleases included; `0.1.3`, `0.1.4` and `0.1.6` are gaps. Latest verified generation is `0.3.0-rc.2`. The host validates it at startup and disables the plugin on a mismatch |
+| **DSH** | Supported range is `engines.dsh` in `package.json`, declared **per tuple rather than as a contiguous interval**: the eight lines `0.1.2` / `0.1.5` / `0.1.7` / `0.2.0` / `0.2.1` / `0.2.2` / `0.3.0` / `0.4.0`, prereleases included; `0.1.3`, `0.1.4` and `0.1.6` are gaps. Latest verified generation is `0.4.0-alpha.1`. The host validates it at startup and disables the plugin on a mismatch |
 | **Node** | >= 22.19 (including 24+) |
 | **Platform** | Windows / macOS / Linux |
 | **WakaTime** | [wakatime.com](https://wakatime.com), or any WakaTime-compatible self-hosted server |
@@ -252,11 +252,11 @@ Host 0.2.1 packages pin their dsh peers exactly to one version; copying that mak
 
 **Adding a peer entry is ongoing**: one entry only covers that generation's rc plus its stable release; the next generation needs another.
 
-**Line-switch checklist** (registered in [issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44)). This repo's range shape is a deliberate mix: the low segments are tightened per tuple (they block generations that were never run — `0.1.3`, `0.1.4`, `0.1.6`) while the top segment stays loose at `<0.4.0-0` so new rcs within the same tuple pass. So when the next **tuple** (0.4.0) lands, follow the whole list; a single new rc only needs steps 2 and 3:
+**Line-switch checklist** (registered in [issue #44](http://192.168.4.77:3000/dsh-plugins/dsh-wakatime/issues/44)). This repo's range shape is a deliberate mix: the low segments are tightened per tuple (they block generations that were never run — `0.1.3`, `0.1.4`, `0.1.6`) while the top segment stays loose at `<0.5.0-0` so new rcs within the same tuple pass. So when the next **tuple** (0.5.0) lands, follow the whole list; a single new rc only needs steps 2 and 3:
 
 | # | Action | Why this one |
 |---|---|---|
-| 1 | Append `\|\| >=0.4.0-rc.X <0.5.0-0` to `engines.dsh` **and** to the three kernel-scoped peers **at the same time** | The kernel reads `engines.dsh`, the package manager reads peer — loosening one side is building the gate on the side nobody walks through (dsh-later #257's reasoning). A test in `test/manifest.test.ts` pins the two to be character-identical |
+| 1 | Append `\|\| >=0.5.0-rc.X <0.6.0-0` to `engines.dsh` **and** to the three kernel-scoped peers **at the same time** | The kernel reads `engines.dsh`, the package manager reads peer — loosening one side is building the gate on the side nobody walks through (dsh-later #257's reasoning). A test in `test/manifest.test.ts` pins the two to be character-identical |
 | 2 | Pin the four `dsh-*` entries in `devDependencies` to that generation | The guard requires the pin to fall inside the last clause of `engines.dsh`. Note `dsh-settings` has **no** peer entry yet is still part of the pinned set (added in #45) |
 | 3 | `npm test` + both `tsc` projects + `npm run smoke:kernel -- --version <generation>` | The smoke judges three faces: gate / mount / function. The gate face runs **the tested generation's own** `evaluatePluginCompatibility` against **every** generation in `engines.dsh` — judging only the last one proves nothing about whether the lower bounds were broken |
 | 4 | CHANGELOG with matched halves, plus the version number | This repo's shape: 变更 / 验证 / 已知项, with `### English` matching the Chinese entry for entry |
