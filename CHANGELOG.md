@@ -2,6 +2,65 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。条目按*影响面*排序，不按提交顺序。
 
+## [1.4.0] — 2026-12-25
+
+### 变更
+
+- **末段上界抬到 `<0.5.0-0`，并登记 `0.4.0-alpha.1` 代次**（issue #49，镜像 dsh-later #277/#279 的同一条路）：`engines.dsh` 与三枚 kernel-scoped peer 的尾条款从 `>=0.3.0-rc.1 <0.4.0-0` 放宽到 `>=0.3.0-rc.1 <0.5.0-0`，并各追加 `|| >=0.4.0-alpha.1 <0.5.0-0`。semver 里 `0.4.0-alpha.1 > 0.4.0-0`，旧上界恰好把 0.4 线的第一个预发布关在门外。两条条款并存不是冗余：0.3 条款的锚点是 `0.3.0`、0.4 条款的锚点是 `0.4.0`，semver 默认不放行「tuple 与任何比较子都不同」的预发布——dsh-later #279 给 `foldSegmentClauses` 补同 tuple 前置条件，防的就是把 0.4 那条折进 0.3 那条；本仓的串是手写的、不存在折叠，但「dev 钉版必须落在末条款里」的守卫天然钉住了这个形状：末条款换成 0.4 之后，旧钉版 `0.3.0-rc.2` 就不落在里面了。
+
+- **dev 内核线跟上 `0.4.0-alpha.1`**：四枚 `@deepseek-ai/dsh-*`（`dsh-agent` / `dsh-client-ui-primitives` / `dsh-session` / `dsh-settings`）从 `0.3.0-rc.2` 升到 `0.4.0-alpha.1`（npm `alpha` 通道指向它，`latest` 仍是 `0.3.0-rc.4`、`next` 是 `0.3.0-rc.5`）。`schemastery` 的 dev 钉版同时从 `~3.20.0` 对齐到 `~3.20.2-alpha.3`：`dsh-settings@0.4.0-alpha.1` 的 peer 写的是后者，不对齐时 pnpm 给它单装一份嵌套副本，`Config` 的推断类型指进嵌套路径，tsc 报 TS2742——1.3.0 换线时撞过同一个错，当时的解法就是让 dev 侧对齐该代 peer 声明的范围。`cordis` 留在 `~4.2.0`：peer 检查报 `~4.2.2-alpha.3` 未满足，但类型面没有分叉、tsc 全绿，dsh-later 1.22.0 在同一代上也是这么留的。
+
+- **文档与徽章翻面**：兼容性表从七条线改八条线（补 `0.4.0`）、「最新验过」改 `0.4.0-alpha.1`，DSH 徽章同步；换线动作清单（issue #44 登记备查）的顶段从 `<0.4.0-0` 改 `<0.5.0-0`、下一个 tuple 改 0.5.0、第 1 步的示例条款改 `>=0.5.0-rc.X <0.6.0-0`。
+
+### 验证
+
+`npm run smoke:kernel -- --version 0.4.0-alpha.1`（复用 `~/dsh-versions/0.4.0-alpha.1` 内核树），把本插件挂进一棵真的 `@deepseek-ai/dsh@0.4.0-alpha.1` 内核树冷启动，判三面：
+
+| 面 | 判据 | 结果 |
+|---|---|---|
+| gate | 用 0.4.0-alpha.1 **自己的** `evaluatePluginCompatibility` 判 `engines.dsh` 的每一代 | 8 代全 MET，含 0.1.2-rc.1 下界与新增的 0.4.0-alpha.1 |
+| mount | 插件 fiber 的 cordis 生命周期状态 | `ACTIVE`（uid=48，共 150 个服务 fiber） |
+| function | 走真实入口（`agent/status` → `session/event` → `agent/status` idle）把心跳打到本地 mock | 23 条心跳经 2 次 `heartbeats.bulk` 送达 |
+
+`npm test` 191 条全过；`tsc -p tsconfig.json` 与 `tsc -p tsconfig.client.json` 均零错误。
+
+**产物除了版本号一个字没变**：`npm run build` 之后 `lib/` 的唯一差异是 `lib/user-agent.js` 里注入的 `INJECTED_PLUGIN_VERSION`（1.3.1 → 1.4.0）。client 侧 `dsh-client-ui-primitives` 在 esbuild 里是 external、由宿主解析，host 侧只吃 `.d.ts`，所以 dev 线换到 0.4 不产生任何形状差异。
+
+### 已知项
+
+冒烟报告里的三条 `SessionSeq must be a non-negative safe integer, got NaN`
+与 1.3.1 记的是同一件事：抛它的是内核其它 `session/event` 监听器，成因是冒烟
+脚本喂的合成事件没带 `seq`，不是 0.4 的回归。`pnpm peers check` 另报
+`@deepseek-ai/cordis` 的 `~4.2.2-alpha.3` 未满足（dev 侧 `~4.2.0`）：类型面
+没有分叉、tsc 全绿，等 cordis 出 4.2.2 正式版再随线对齐。
+
+**UI 面仍未单独验**：设置卡片的形态与 1.3.x 发布时相同（产物逐字未变，只差
+版本戳），1.3.1 结转的「UI 面没测」原样结转，不因另外三面绿就默认它没事。
+
+### English
+
+- **Tail ceiling widens to `<0.5.0-0`; `0.4.0-alpha.1` is registered** (issue #49, mirroring dsh-later #277/#279): the tail clause becomes `>=0.3.0-rc.1 <0.5.0-0` and each peer gains `|| >=0.4.0-alpha.1 <0.5.0-0`. Semver puts `0.4.0-alpha.1` above `0.4.0-0`, so the old ceiling locked out the first 0.4 prerelease.
+
+- **The dev kernel line catches up to `0.4.0-alpha.1`**: the four `@deepseek-ai/dsh-*` packages move off `0.3.0-rc.2`. `schemastery`'s dev pin aligns to `~3.20.2-alpha.3` — leaving `~3.20.0` made pnpm nest a second copy whose path leaked into the inferred `Config` type (TS2742). `cordis` stays at `~4.2.0`; its peer warning is cosmetic.
+
+- **Docs and badges flip**: the compatibility table gains the `0.4.0` line and "latest verified" becomes `0.4.0-alpha.1`; the line-switch checklist (issue #44) now reads top segment `<0.5.0-0`, next tuple 0.5.0.
+
+### Verification
+
+`npm run smoke:kernel -- --version 0.4.0-alpha.1` cold-starts the plugin in a real `@deepseek-ai/dsh@0.4.0-alpha.1` kernel tree and judges three faces:
+
+| Face | Criterion | Result |
+|---|---|---|
+| gate | 0.4.0-alpha.1's **own** `evaluatePluginCompatibility`, run against **every** generation in `engines.dsh` | all 8 MET, including the 0.1.2-rc.1 lower bound and the new 0.4.0-alpha.1 |
+| mount | the plugin fiber's cordis lifecycle state | `ACTIVE` (uid=48 among 150 service fibers) |
+| function | drive the real entry point and land heartbeats on a local mock | 23 heartbeats delivered in 2 `heartbeats.bulk` calls |
+
+`npm test`: 191 passing. Both tsconfigs: zero errors. The artifact is byte-identical apart from the injected `INJECTED_PLUGIN_VERSION` (1.3.1 → 1.4.0).
+
+### Known items
+
+The three `SessionSeq must be a non-negative safe integer, got NaN` lines are the same known item as in 1.3.1: another kernel `session/event` listener throws them because the smoke script's synthetic events carry no `seq` — not a 0.4 regression. `pnpm peers check` still reports cordis `~4.2.2-alpha.3` unmet (dev side `~4.2.0`); the type surface does not fork and tsc is clean, so it waits for a stable 4.2.2. The UI face remains unverified separately: the settings card is byte-identical to the 1.3.x artifact, so 1.3.1's carried-over "UI untested" item stands.
+
 ## [1.3.1] — 2026-12-15
 
 ### 变更
